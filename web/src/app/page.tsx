@@ -131,7 +131,7 @@ export default function Home() {
                 transition={{ delay: (i % 4) * 0.05 }}
                 className="group flex flex-col overflow-hidden rounded-[26px] border border-line bg-card text-start shadow-sm transition hover:-translate-y-1 hover:shadow-xl active:scale-[0.97]"
               >
-                <Poster kind={c.id} className="h-32 lg:h-44" wordSize="text-[54px] lg:text-[70px]" sizes="(min-width: 1024px) 270px, 45vw" photoBox="absolute inset-x-[4%] top-[10%] bottom-0">
+                <Poster kind={c.id} photo={v.photo} className="h-32 lg:h-44" wordSize="text-[54px] lg:text-[70px]" sizes="(min-width: 1024px) 270px, 45vw" photoBox="absolute inset-x-[4%] top-[10%] bottom-0">
                   <span className="absolute start-2.5 top-2.5 rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-white">
                     <Badge kind={v.badge} label={v.badge === "best" ? t("badge_best") : t("badge_new")} />
                   </span>

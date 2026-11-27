@@ -187,7 +187,7 @@ export default function CartPage() {
                 className="flex gap-3 rounded-3xl border border-line bg-card p-3 shadow-sm"
               >
                 <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl lg:h-24 lg:w-24" style={{ background: CAT_STYLE[c.id].bg }}>
-                  <Photo kind={c.id} sizes="96px" className="h-full w-full" />
+                  <Photo kind={c.id} name={v.photo} sizes="96px" className="h-full w-full" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">

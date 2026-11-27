@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence, motion } from "motion/react";
 import type { ModelKind } from "@/data/menu";
 import { CAT_STYLE } from "./theme";
 import Photo from "./Photo";
@@ -51,7 +52,19 @@ export default function Poster({
         </>
       ) : (
         <>
-          <Photo kind={kind} name={photo} priority={priority} sizes={sizes} className="absolute inset-0 h-full w-full" />
+          {/* Cross-fade when the photo changes (e.g. picking another drink in the product sheet). */}
+          <AnimatePresence initial={false}>
+            <motion.div
+              key={photo ?? kind}
+              className="absolute inset-0"
+              initial={{ opacity: 0, scale: 1.08 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <Photo kind={kind} name={photo} priority={priority} sizes={sizes} className="h-full w-full" />
+            </motion.div>
+          </AnimatePresence>
           <div className={`absolute inset-0 ${shade}`} />
           <span className={`outline-word pointer-events-none absolute inset-x-0 top-[6%] text-center ${wordSize}`} aria-hidden dir="ltr">
             {st.word}
