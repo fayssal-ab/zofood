@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { AnimatePresence as Presence, motion as m } from "motion/react";
 import { AnimatePresence, motion } from "motion/react";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { getCategory, getExtra, getSauce, getVariant } from "@/data/menu";
@@ -9,6 +10,8 @@ import { useT } from "@/i18n/useT";
 import { unitPrice, useCartTotal, useStore, type Customer } from "@/lib/store";
 import { orderMessage, waLink } from "@/lib/whatsapp";
 import Photo from "@/components/Photo";
+import { useMenu } from "@/lib/menuStore";
+import { WhatsAppIcon as WaIcon } from "@/components/Form";
 import { IconBag, IconScooter, IconTacos } from "@/components/icons";
 import { CAT_STYLE } from "@/components/theme";
 import Price from "@/components/Price";
@@ -16,9 +19,138 @@ import { Field, Segmented, WhatsAppIcon, inputCls } from "@/components/Form";
 
 export default function CartPage() {
   const { t, tl } = useT();
-  const { items, customer, setQty, remove, setCustomer } = useStore();
+  const { items, customer, setQty, remove, setCustomer, clear } = useStore();
+  const locale = useStore((s) => s.locale);
+  const status = useMenu((s) => s.status);
+  const closed = status ? !status.open : false;
+  const [promoInput, setPromoInput] = useState("");
+  const [promo, setPromo] = useState<{ code: string; discount: number } | null>(null);
+  const [promoMsg, setPromoMsg] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<{ id?: number; url: string; total: number } | null>(null);
   const total = useCartTotal();
   const [tried, setTried] = useState(false);
+
+  const errors = {
+    name: !customer.name.trim(),
+    address: customer.mode === "delivery" && !customer.address.trim(),
+    time: customer.when === "time" && !customer.time,
+  };
+  const valid = !errors.name && !errors.address && !errors.time;
+
+  const promoError = (reason?: string, minTotal?: number) =>
+    reason === "min_total" ? t("promo_min_total", { v: minTotal ?? 0 }) : t((`promo_${reason ?? "unknown"}`) as "promo_unknown");
+
+  const checkPromo = async (code: string, subtotal: number) => {
+    try {
+      const r = await fetch("/api/promo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, subtotal }) });
+      const d = await r.json();
+      if (d.ok) {
+        setPromo({ code: d.code, discount: d.discount });
+        setPromoMsg(null);
+      } else {
+        setPromo(null);
+        setPromoMsg(promoError(d.reason, d.minTotal));
+      }
+    } catch {
+      setPromoMsg(t("offline"));
+    }
+  };
+
+  // The discount depends on the cart total: re-check when the cart changes.
+  const promoCode = promo?.code;
+  useEffect(() => {
+    if (!promoCode) return;
+    let alive = true;
+    fetch("/api/promo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: promoCode, subtotal: total }) })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!alive) return;
+        if (d.ok) setPromo({ code: d.code, discount: d.discount });
+        else {
+          setPromo(null);
+          setPromoMsg(promoError(d.reason, d.minTotal));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [total, promoCode]);
+
+  const send = async () => {
+    setTried(true);
+    setError(null);
+    if (!valid) {
+      document.getElementById("customer")?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    if (closed || sending) return;
+    // Open the tab now (inside the click) so pop-up blockers allow it; we point it to WhatsApp once the order is saved.
+    const tab = window.open("", "_blank");
+    setSending(true);
+    let meta: { id?: number; discount?: number; promo?: string | null } = {};
+    try {
+      const r = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer,
+          items: items.map(({ categoryId, variantId, size, extras, sauces, note, qty }) => ({ categoryId, variantId, size, extras, sauces, note, qty })),
+          promo: promo?.code,
+          lang: locale,
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) meta = { id: d.id, discount: d.discount, promo: d.promo };
+      else if (r.status === 422) {
+        tab?.close();
+        setSending(false);
+        if (d.error === "closed") return void useMenu.getState().load();
+        if (String(d.error).startsWith("promo_")) {
+          setPromo(null);
+          return void setPromoMsg(promoError(String(d.error).slice(6)));
+        }
+        useMenu.getState().load();
+        return void setError(t("order_failed"));
+      }
+    } catch {
+      /* offline or server down: still send the order on WhatsApp, without a number */
+    }
+    const url = waLink(orderMessage(items, customer, meta));
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+    setDone({ id: meta.id, url, total: total - (meta.discount ?? 0) });
+    setSending(false);
+    clear();
+    setPromo(null);
+  };
+
+  if (done) {
+    return (
+      <div className="flex flex-col items-center px-6 pt-16 text-center">
+        <m.div
+          initial={{ scale: 0, rotate: -30 }}
+          animate={{ scale: 1, rotate: 0 }}
+          transition={{ type: "spring", stiffness: 260, damping: 14 }}
+          className="grid h-28 w-28 place-items-center rounded-full bg-wa text-white shadow-[0_20px_50px_-12px_rgba(31,168,85,0.7)]"
+        >
+          <WaIcon size={56} />
+        </m.div>
+        {done.id && <p className="font-display mt-6 text-5xl text-brand">#{done.id}</p>}
+        <h1 className="font-display mt-2 text-3xl text-ink">{t("added")}</h1>
+        <p className="mt-1 max-w-xs text-ink-soft">{t("how_3")}</p>
+        <a href={done.url} target="_blank" rel="noopener" className="mt-6 flex h-14 items-center gap-2 rounded-full bg-wa px-8 text-lg font-extrabold text-white shadow-lg active:scale-95">
+          <WaIcon /> WhatsApp
+        </a>
+        <Link href="/menu/" className="mt-3 font-bold text-ink-soft underline">
+          {t("see_menu")}
+        </Link>
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -34,22 +166,6 @@ export default function CartPage() {
       </div>
     );
   }
-
-  const errors = {
-    name: !customer.name.trim(),
-    address: customer.mode === "delivery" && !customer.address.trim(),
-    time: customer.when === "time" && !customer.time,
-  };
-  const valid = !errors.name && !errors.address && !errors.time;
-
-  const send = () => {
-    setTried(true);
-    if (!valid) {
-      document.getElementById("customer")?.scrollIntoView({ behavior: "smooth" });
-      return;
-    }
-    window.open(waLink(orderMessage(items, customer)), "_blank", "noopener");
-  };
 
   return (
     <div className="px-4 lg:mx-auto lg:max-w-7xl lg:px-8 lg:pt-6">
@@ -159,14 +275,72 @@ export default function CartPage() {
         </div>
       </section>
 
+      {/* Promo code */}
+      <div className="mt-4 rounded-3xl border border-dashed border-brand/50 bg-brand-soft/40 p-3">
+        {promo ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 font-extrabold text-ink">
+              <span className="rounded-lg bg-brand px-2 py-1 font-mono text-sm text-white">{promo.code}</span>
+              <span className="text-sm text-[#178a45]">{t("promo_ok", { v: promo.discount })}</span>
+            </span>
+            <button onClick={() => setPromo(null)} className="text-sm font-bold text-ink-soft underline">
+              {t("promo_remove")}
+            </button>
+          </div>
+        ) : (
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (promoInput.trim()) checkPromo(promoInput, total);
+            }}
+          >
+            <input
+              value={promoInput}
+              onChange={(e) => {
+                setPromoInput(e.target.value.toUpperCase());
+                setPromoMsg(null);
+              }}
+              placeholder={t("promo_ph")}
+              className="h-11 min-w-0 flex-1 rounded-2xl border border-line bg-card px-4 font-mono font-bold uppercase tracking-wider outline-none focus:border-brand"
+              autoCapitalize="characters"
+              dir="ltr"
+            />
+            <button className="h-11 shrink-0 rounded-2xl bg-ink px-4 text-sm font-extrabold text-white active:scale-95">{t("promo_apply")}</button>
+          </form>
+        )}
+        {promoMsg && <p className="mt-1.5 px-1 text-xs font-bold text-[#c8341e]">{promoMsg}</p>}
+      </div>
+
       <div className="mt-4 rounded-3xl bg-ink p-4 text-white">
+        {promo && (
+          <div className="mb-2 space-y-1 border-b border-white/10 pb-2 text-sm font-bold text-white/75">
+            <div className="flex justify-between">
+              <span>{t("subtotal")}</span>
+              <Price value={total} />
+            </div>
+            <div className="flex justify-between text-gold">
+              <span>{t("discount")}</span>
+              <span>-<Price value={promo.discount} /></span>
+            </div>
+          </div>
+        )}
         <div className="flex items-center justify-between text-lg font-extrabold">
           <span>{t("total")}</span>
-          <Price value={total} />
+          <Presence mode="popLayout">
+            <m.span key={total - (promo?.discount ?? 0)} initial={{ y: -10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 10, opacity: 0 }}>
+              <Price value={total - (promo?.discount ?? 0)} />
+            </m.span>
+          </Presence>
         </div>
         {customer.mode === "delivery" && <p className="mt-1 text-xs text-white/70">{t("delivery_fee_note")}</p>}
-        <button onClick={send} className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-wa text-lg font-extrabold text-white shadow-lg active:scale-[0.98]">
-          <WhatsAppIcon /> {t("send_order")}
+        {error && <p className="mt-2 rounded-xl bg-[#c8341e] px-3 py-2 text-sm font-bold">{error}</p>}
+        <button
+          onClick={send}
+          disabled={closed || sending}
+          className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-wa text-lg font-extrabold text-white shadow-lg active:scale-[0.98] disabled:bg-white/20 disabled:text-white/70 disabled:shadow-none"
+        >
+          <WhatsAppIcon /> {closed ? t("closed_cart") : sending ? t("sending") : t("send_order")}
         </button>
       </div>
       </div>

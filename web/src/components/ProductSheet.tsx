@@ -6,11 +6,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { X, Minus, Plus, Check } from "lucide-react";
 import { IconFlame, IconFries, IconTacos } from "./icons";
 import Photo from "./Photo";
-import { getCategory, getExtra, MAX_SAUCES, SAUCES, SIZES, variantPrice, type Size } from "@/data/menu";
+import { getCategory, getExtra, MAX_SAUCES, SIZES, variantPrice, type Size } from "@/data/menu";
+import { useMenu } from "@/lib/menuStore";
 import { useT } from "@/i18n/useT";
 import { unitPrice, useStore } from "@/lib/store";
 import { useToast } from "./Toast";
 import Poster from "./Poster";
+import { CAT_STYLE } from "./theme";
 import Price from "./Price";
 import { flyToCart } from "@/lib/flyToCart";
 
@@ -69,19 +71,24 @@ export default function ProductSheet() {
 
 function SheetBody({ categoryId, initialVariant, onDone }: { categoryId: string; initialVariant: string; onDone: () => void }) {
   const { t, tl } = useT();
-  const cat = getCategory(categoryId)!;
+  const cat = useMenu((s) => s.categories.find((c) => c.id === categoryId)) ?? getCategory(categoryId)!;
+  const allSauces = useMenu((s) => s.sauces);
+  const allExtras = useMenu((s) => s.extras);
   const addItem = useStore((s) => s.addItem);
   const toast = useToast((s) => s.show);
-  const [variantId, setVariantId] = useState(initialVariant);
+  const [variantId, setVariantId] = useState(
+    cat.variants.find((v) => v.id === initialVariant && v.available !== false)?.id ?? cat.variants.find((v) => v.available !== false)?.id ?? initialVariant
+  );
   const [size, setSize] = useState<Size | undefined>(cat.sized ? "M" : undefined);
   const [extras, setExtras] = useState<string[]>([]);
   const [sauces, setSauces] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [qty, setQty] = useState(1);
 
-  const variant = cat.variants.find((v) => v.id === variantId)!;
+  const variant = cat.variants.find((v) => v.id === variantId) ?? cat.variants[0];
+  const soldOut = variant.available === false;
   const price = unitPrice({ categoryId, variantId, size, extras });
-  const sauceObjs = useMemo(() => sauces.map((id) => SAUCES.find((s) => s.id === id)!).filter(Boolean), [sauces]);
+  const sauceObjs = useMemo(() => sauces.map((id) => allSauces.find((s) => s.id === id)!).filter(Boolean), [sauces, allSauces]);
   const extraObjs = useMemo(() => extras.map((id) => getExtra(id)!).filter(Boolean), [extras]);
   const isDrink = cat.id === "juice" || cat.id === "soda";
 
@@ -95,7 +102,9 @@ function SheetBody({ categoryId, initialVariant, onDone }: { categoryId: string;
   };
 
   const add = (e: React.MouseEvent<HTMLButtonElement>) => {
-    flyToCart(e.currentTarget);
+    if (soldOut) return;
+    const photo = variant.photo ?? CAT_STYLE[cat.id]?.photo;
+    flyToCart(e.currentTarget, photo ? `/photos/${photo}-640.webp` : undefined, qty);
     addItem({ categoryId, variantId, size, extras, sauces, note, qty });
     navigator.vibrate?.(30);
     toast(t("added"));
@@ -166,9 +175,13 @@ function SheetBody({ categoryId, initialVariant, onDone }: { categoryId: string;
           <Section title={t("choose_variant")}>
             <div className="flex flex-wrap gap-2">
               {cat.variants.map((v) => (
-                <Chip key={v.id} on={v.id === variantId} onClick={() => setVariantId(v.id)}>
+                <Chip key={v.id} on={v.id === variantId} disabled={v.available === false} onClick={() => setVariantId(v.id)}>
                   {tl(v.name)}
-                  <span className="opacity-70">· <Price value={variantPrice(v, size)} currency={false} /></span>
+                  {v.available === false ? (
+                    <span className="rounded-full bg-ink/10 px-1.5 text-[10px] uppercase">{t("sold_out")}</span>
+                  ) : (
+                    <span className="opacity-70">· <Price value={variantPrice(v, size)} currency={false} /></span>
+                  )}
                 </Chip>
               ))}
             </div>
@@ -203,14 +216,16 @@ function SheetBody({ categoryId, initialVariant, onDone }: { categoryId: string;
           <Section title={t("choose_extras")}>
             <div className="grid grid-cols-3 gap-2">
               {cat.extras.map((id) => {
-                const x = getExtra(id)!;
+                const x = allExtras.find((e) => e.id === id) ?? getExtra(id)!;
                 const on = extras.includes(id);
+                const off = x.available === false;
                 return (
                   <button
                     key={id}
-                    onClick={() => toggleExtra(id)}
+                    onClick={() => !off && toggleExtra(id)}
+                    disabled={off}
                     aria-pressed={on}
-                    className={`group relative overflow-hidden rounded-2xl border-2 text-start transition active:scale-[0.97] ${on ? "border-brand shadow-lg shadow-brand/25" : "border-line"}`}
+                    className={`group relative overflow-hidden rounded-2xl border-2 text-start transition active:scale-[0.97] disabled:opacity-45 disabled:grayscale ${on ? "border-brand shadow-lg shadow-brand/25" : "border-line"}`}
                   >
                     <span className="relative block aspect-[4/3] overflow-hidden bg-ink">
                       <Photo kind="fries" name={x.photo} sizes="160px" className="h-full w-full transition duration-500 group-hover:scale-110" />
@@ -220,7 +235,7 @@ function SheetBody({ categoryId, initialVariant, onDone }: { categoryId: string;
                     </span>
                     <span className={`block px-2 py-1.5 ${on ? "bg-brand-soft" : "bg-card"}`}>
                       <span className="line-clamp-2 block text-[12px] font-extrabold leading-tight text-ink">{tl(x.name)}</span>
-                      <span className="text-[12px] font-extrabold text-brand">+<Price value={x.price} /></span>
+                      <span className="text-[12px] font-extrabold text-brand">{off ? t("sold_out") : <>+<Price value={x.price} /></>}</span>
                     </span>
                   </button>
                 );
@@ -232,8 +247,8 @@ function SheetBody({ categoryId, initialVariant, onDone }: { categoryId: string;
         {cat.sauces && (
           <Section title={t("choose_sauces")} hint={t("sauces_hint", { n: MAX_SAUCES })}>
             <div className="flex flex-wrap gap-2">
-              {SAUCES.map((s) => (
-                <Chip key={s.id} on={sauces.includes(s.id)} onClick={() => toggleSauce(s.id)}>
+              {allSauces.map((s) => (
+                <Chip key={s.id} on={sauces.includes(s.id)} disabled={s.available === false} onClick={() => toggleSauce(s.id)}>
                   <span className="h-3.5 w-3.5 rounded-full ring-1 ring-ink/15" style={{ background: s.color }} />
                   {tl(s.name)}
                 </Chip>
@@ -265,8 +280,12 @@ function SheetBody({ categoryId, initialVariant, onDone }: { categoryId: string;
             <Plus size={18} />
           </button>
         </div>
-        <button onClick={add} className="mb-3 flex h-12 min-w-0 flex-1 items-center justify-between gap-2 whitespace-nowrap rounded-full bg-brand px-5 font-extrabold text-white shadow-lg shadow-brand/30 active:scale-[0.98]">
-          <span className="truncate">{t("add")}</span>
+        <button
+          onClick={add}
+          disabled={soldOut}
+          className="mb-3 flex h-12 min-w-0 flex-1 items-center justify-between gap-2 whitespace-nowrap rounded-full bg-brand px-5 font-extrabold text-white shadow-lg shadow-brand/30 active:scale-[0.98] disabled:bg-ink/30 disabled:shadow-none"
+        >
+          <span className="truncate">{soldOut ? t("sold_out") : t("add")}</span>
           <motion.span key={price * qty} initial={{ y: -8, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
             <Price value={price * qty} />
           </motion.span>
@@ -289,12 +308,13 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+function Chip({ on, onClick, disabled, children }: { on: boolean; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       aria-pressed={on}
-      className={`flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-bold transition active:scale-95 ${
+      className={`flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-bold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:line-through ${
         on ? "border-brand bg-brand text-white shadow-md shadow-brand/25" : "border-line bg-card text-ink"
       }`}
     >

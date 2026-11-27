@@ -5,6 +5,7 @@ import { useStore } from "@/lib/store";
 import { LOCALES } from "@/i18n/dict";
 import type { Locale } from "@/data/menu";
 import { useSheet } from "./ProductSheet";
+import { useMenu } from "@/lib/menuStore";
 
 export default function Providers({ children }: { children: React.ReactNode }) {
   const locale = useStore((s) => s.locale);
@@ -29,6 +30,19 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     document.documentElement.lang = locale === "dar" ? "ar-MA" : locale;
     document.documentElement.dir = l.dir;
   }, [locale]);
+
+  // Live menu (availability, prices, open/closed). Refreshed every minute and when the tab comes back.
+  useEffect(() => {
+    const load = useMenu.getState().load;
+    load();
+    const id = setInterval(load, 60_000);
+    const onVis = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
 
   // Offline support / installability.
   useEffect(() => {

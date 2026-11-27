@@ -109,7 +109,7 @@ try {
 
   // 3. Cart → validation → WhatsApp message.
   await goto("/panier/");
-  await evaluate(`window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; }; true`);
+  await evaluate(`window.__opened = []; window.open = (u) => { if (u) window.__opened.push(u); return { close() {}, location: { set href(x) { window.__opened.push(x); } } }; }; true`);
   await click("Commander sur WhatsApp");
   await sleep(300);
   check("blocked without name/address", (await evaluate(`window.__opened.length`)) === 0);
@@ -126,8 +126,8 @@ try {
   const url = await evaluate(`window.__opened[0] ?? ""`);
   const msg = decodeURIComponent(url.split("text=")[1] ?? "");
   check("opens wa.me with restaurant number", url.startsWith("https://wa.me/212670970997"), url.slice(0, 40));
-  check("message lists item, sauces and total", msg.includes("2 x Tacos Zofood (L) : 122 DH") && msg.includes("Gratiné (fromage)") && msg.includes("Algérienne, Biggy") && msg.includes("Total : 122 DH"), msg.split("\n").slice(0, 6).join(" | "));
-  check("message has delivery address", msg.includes("Agdal, rue 12"));
+  check("message lists item, sauces and total", msg.includes("*2 x Tacos Zofood* · Taille L") && msg.includes("2 x 61 DH = 122 DH") && msg.includes("Gratiné (fromage)") && msg.includes("Algérienne, Biggy") && msg.includes("*TOTAL À PAYER : 122 DH*"), msg.split("\n").slice(0, 6).join(" | "));
+  check("message has delivery address", msg.includes("Adresse : Agdal, rue 12"));
   await shot("e2e-cart");
 
   // 4. Arabic / RTL.
@@ -137,11 +137,11 @@ try {
 
   // 5. Booking.
   await goto("/reservation/?lang=fr");
-  await evaluate(`window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; }; true`);
+  await evaluate(`window.__opened = []; window.open = (u) => { if (u) window.__opened.push(u); return { close() {}, location: { set href(x) { window.__opened.push(x); } } }; }; true`);
   await click("Réserver sur WhatsApp");
   await sleep(300);
   const b = decodeURIComponent((await evaluate(`window.__opened[0] ?? ""`)).split("text=")[1] ?? "");
-  check("booking message (name prefilled from cart)", b.includes("RÉSERVATION") && b.includes("Yassine") && b.includes("*Personnes :* 2"), b.split("\n").slice(0, 5).join(" | "));
+  check("booking message (name prefilled from cart)", b.includes("DEMANDE DE RÉSERVATION") && b.includes("Nom : Yassine") && b.includes("Nombre de personnes : 2"), b.split("\n").slice(0, 5).join(" | "));
   await shot("e2e-booking");
 
   // 6. No horizontal overflow on any page, in LTR and RTL.

@@ -23,6 +23,8 @@ export interface Variant {
   /** Drinks: color dot in lists. */
   color?: string;
   badge?: "best" | "new";
+  /** false = sold out today (set from the admin dashboard). */
+  available?: boolean;
 }
 
 export interface Extra {
@@ -31,6 +33,7 @@ export interface Extra {
   price: number;
   /** Photo base name in /public/photos. */
   photo: string;
+  available?: boolean;
 }
 
 export interface Category {
@@ -52,6 +55,7 @@ export interface Sauce {
   id: string;
   name: L10n;
   color: string;
+  available?: boolean;
 }
 
 const n = (fr: string, en: string, ar: string, dar: string): L10n => ({ fr, en, ar, dar });
@@ -182,10 +186,17 @@ export const MENU: Category[] = [
   },
 ];
 
-export const getCategory = (id: string) => MENU.find((c) => c.id === id);
+/* Live menu registry: starts with the menu above (works offline / before the API answers),
+   then replaced by the database menu from /api/menu (see lib/menuStore). */
+let live: { categories: Category[]; extras: Extra[]; sauces: Sauce[] } = { categories: MENU, extras: EXTRAS, sauces: SAUCES };
+export function setLiveMenu(m: typeof live) {
+  live = m;
+}
+
+export const getCategory = (id: string) => live.categories.find((c) => c.id === id);
 export const getVariant = (catId: string, variantId: string) => getCategory(catId)?.variants.find((v) => v.id === variantId);
-export const getSauce = (id: string) => SAUCES.find((s) => s.id === id);
-export const getExtra = (id: string) => EXTRAS.find((e) => e.id === id);
+export const getSauce = (id: string) => live.sauces.find((s) => s.id === id);
+export const getExtra = (id: string) => live.extras.find((e) => e.id === id);
 
 export const minPrice = (c: Category) => Math.min(...c.variants.map((v) => v.price));
 export const variantPrice = (v: Variant, size?: Size) => (size && v.sizes ? v.sizes[size] : v.price);

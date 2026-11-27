@@ -1,7 +1,7 @@
 // Zo Food service worker: works offline after the first visit.
 // - Pages: network first, fall back to cache (so the menu shows offline).
 // - Static assets (JS/CSS/images/fonts): cache first.
-const VERSION = "zofood-v1";
+const VERSION = "zofood-v2";
 const PAGES = ["/", "/menu/", "/panier/", "/reservation/", "/infos/"];
 
 self.addEventListener("install", (event) => {
@@ -27,6 +27,8 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
+  // Never cache the dashboard or private API answers; only the public menu is kept for offline use.
+  if (url.pathname.startsWith("/admin") || (url.pathname.startsWith("/api/") && url.pathname !== "/api/menu")) return;
 
   const isStatic = url.pathname.startsWith("/_next/static/") || /\.(?:png|webp|jpg|svg|woff2?|css|js)$/.test(url.pathname);
 

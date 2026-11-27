@@ -10,6 +10,7 @@ import Toast from "./Toast";
 import ProductSheet from "./ProductSheet";
 import CartBar from "./CartBar";
 import Footer from "./Footer";
+import { ClosedBanner } from "./StoreStatus";
 import DesktopHeader from "./DesktopHeader";
 import { useT } from "@/i18n/useT";
 import { useCartCount } from "@/lib/store";
@@ -27,8 +28,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { t } = useT();
   const count = useCartCount();
 
-  // Printable QR page: no app chrome.
-  if (path?.startsWith("/qr")) return <>{children}</>;
+  // Printable QR page and admin dashboard: no app chrome.
+  if (path?.startsWith("/qr") || path?.startsWith("/admin")) return <>{children}</>;
 
   const active = (href: string) => (href === "/" ? path === "/" : path?.startsWith(href.replace(/\/$/, "")));
 
@@ -44,6 +45,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <DesktopHeader path={path} />
+      <ClosedBanner />
 
       <main className="flex-1 pb-44 lg:-mt-2 lg:pb-0">{children}</main>
 

@@ -1,10 +1,9 @@
 import type { NextConfig } from "next";
 
-// Static export: the whole app is plain HTML/CSS/JS served by Netlify.
-// When a backend (MySQL) is added later, remove `output: "export"`.
+// Server mode: public pages are prerendered, /api/* and /admin run on the server (MySQL).
 const nextConfig: NextConfig = {
-  output: "export",
   trailingSlash: true,
+  serverExternalPackages: ["mysql2"],
   devIndicators: false,
   images: { unoptimized: true },
   turbopack: {

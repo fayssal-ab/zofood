@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
-import { getExtra, MENU, SIZES, type Category } from "@/data/menu";
+import { getExtra, SIZES, type Category } from "@/data/menu";
+import { useMenu } from "@/lib/menuStore";
 import { useT } from "@/i18n/useT";
 import { useSheet } from "@/components/ProductSheet";
 import Poster from "@/components/Poster";
@@ -21,7 +22,8 @@ export default function MenuPage() {
   const { t, tl } = useT();
   const openProduct = useSheet((s) => s.openProduct);
   const [q, setQ] = useState("");
-  const [active, setActive] = useState<string>(MENU[0].id);
+  const MENU = useMenu((s) => s.categories);
+  const [active, setActive] = useState<string>(MENU[0]?.id ?? "tacos");
   const chips = useRef<HTMLDivElement>(null);
 
   // Filter variants by any language name, so "kefta", "poulet" or "دجاج" all work.
@@ -32,7 +34,7 @@ export default function MenuPage() {
       const catHit = Object.values(c.name).some((n) => norm(n).includes(nq));
       return { ...c, variants: catHit ? c.variants : c.variants.filter((v) => Object.values(v.name).some((n) => norm(n).includes(nq))) };
     }).filter((c) => c.variants.length);
-  }, [q]);
+  }, [q, MENU]);
 
   // Highlight the category currently on screen.
   useEffect(() => {
@@ -48,7 +50,7 @@ export default function MenuPage() {
       if (el) obs.observe(el);
     });
     return () => obs.disconnect();
-  }, [filtered]);
+  }, [filtered, MENU]);
 
   // Deep link from home (/menu/#pizza).
   useEffect(() => {
@@ -157,7 +159,11 @@ function CategoryBlock({ c, onPick }: { c: Category; onPick: (variantId: string)
       <ul className="mt-1.5 divide-y divide-dashed divide-line overflow-hidden rounded-[24px] border border-line bg-card">
         {c.variants.map((v) => (
           <li key={v.id}>
-            <button onClick={() => onPick(v.id)} className="flex w-full items-center gap-2 px-4 py-3.5 text-start transition active:bg-brand-soft lg:hover:bg-cream">
+            <button
+              onClick={() => onPick(v.id)}
+              disabled={v.available === false}
+              className="flex w-full items-center gap-2 px-4 py-3.5 text-start transition active:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50 lg:hover:bg-cream"
+            >
               {drink && <span className="h-5 w-5 shrink-0 rounded-full shadow-inner ring-2 ring-white" style={{ background: v.color }} />}
               {v.photo && (
                 <span className="h-9 w-9 shrink-0 overflow-hidden rounded-xl">
@@ -165,7 +171,8 @@ function CategoryBlock({ c, onPick }: { c: Category; onPick: (variantId: string)
                 </span>
               )}
               <span className="min-w-0 flex-1 font-bold text-ink">
-                {tl(v.name)}
+                <span className={v.available === false ? "line-through decoration-2" : ""}>{tl(v.name)}</span>
+                {v.available === false && <span className="ms-2 rounded-full bg-[#c8341e] px-2 py-0.5 align-middle text-[10px] font-extrabold uppercase text-white">{t("sold_out")}</span>}
                 {v.badge && (
                   <span className="ms-2 rounded-full bg-ink px-2 py-0.5 align-middle text-[10px] font-extrabold text-white">
                     <Badge kind={v.badge} label={v.badge === "best" ? t("badge_best") : t("badge_new")} />
@@ -183,7 +190,7 @@ function CategoryBlock({ c, onPick }: { c: Category; onPick: (variantId: string)
               ) : (
                 <Price value={v.price} className="font-extrabold text-ink" />
               )}
-              <span className="ms-1 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand text-white shadow-md shadow-brand/30">
+              <span className={`ms-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-white shadow-md ${v.available === false ? "bg-ink/25 shadow-none" : "bg-brand shadow-brand/30"}`}>
                 <Plus size={18} strokeWidth={3} />
               </span>
             </button>

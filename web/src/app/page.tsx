@@ -4,7 +4,9 @@ import Link from "next/link";
 import { motion } from "motion/react";
 import { ArrowUpRight } from "lucide-react";
 import { IconCalendar, IconChat, IconReceipt, IconScooter, IconSend, IconTacos } from "@/components/icons";
-import { MENU, minPrice } from "@/data/menu";
+import { minPrice } from "@/data/menu";
+import { useMenu } from "@/lib/menuStore";
+import { OpenPill } from "@/components/StoreStatus";
 import { useT } from "@/i18n/useT";
 import { useSheet } from "@/components/ProductSheet";
 import Poster from "@/components/Poster";
@@ -19,6 +21,7 @@ const MARQUEE = ["TACOS", "GRATINÉ", "PIZZA", "PASTICCIO", "BURGER", "FRESH JUI
 export default function Home() {
   const { t, tl } = useT();
   const openProduct = useSheet((s) => s.openProduct);
+  const MENU = useMenu((s) => s.categories);
   const favourites = MENU.flatMap((c) => c.variants.filter((v) => v.badge).map((v) => ({ c, v })));
 
   return (
@@ -26,9 +29,10 @@ export default function Home() {
       {/* HERO */}
       <section className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-5 px-3 pt-4 lg:grid-cols-[minmax(0,1fr)_520px] lg:items-center lg:gap-14 lg:px-8 lg:pt-12">
         <div className="px-2 lg:px-0">
-          <p className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.25em] text-brand">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-brand" /> {t("hero_kicker")}
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-xs font-extrabold uppercase tracking-[0.25em] text-brand">{t("hero_kicker")}</p>
+            <OpenPill />
+          </div>
           <h1 className="font-display mt-2 text-[40px] leading-[0.95] text-ink lg:text-[76px]">{t("hero_title")}</h1>
           <p className="mt-3 max-w-lg font-semibold text-ink-soft lg:text-lg">{t("hero_sub")}</p>
           <div className="mt-5 hidden gap-3 lg:flex">
